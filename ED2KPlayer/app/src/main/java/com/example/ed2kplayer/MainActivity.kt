@@ -1,5 +1,6 @@
 package com.example.ed2kplayer
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.FrameLayout
@@ -70,6 +71,8 @@ fun Ed2kPlayerScreen() {
     var parsed by remember { mutableStateOf<Ed2kFile?>(null) }
     var message by remember { mutableStateOf("粘贴 ED2K 链接，或选择手机中的视频文件。") }
     var videoUri by remember { mutableStateOf<Uri?>(null) }
+    var magnetInput by remember { mutableStateOf("") }
+    var magnetHash by remember { mutableStateOf<String?>(null) }
 
     val player = remember {
         ExoPlayer.Builder(context).build()
@@ -139,7 +142,48 @@ fun Ed2kPlayerScreen() {
                         parsed?.let { file ->
                             Text("文件：${file.name}", color = Color.White)
                             Text("大小：${formatBytes(file.sizeBytes)}", color = Color(0xFFABB5C8))
-                            Text("MD4：${file.hash}", color = Color(0xFFABB5C8))
+                            Text("ED2K MD4：${file.hash}", color = Color(0xFFABB5C8))
+                            Button(
+                                onClick = {
+                                    val query = "\"${file.name}\" ${file.sizeBytes} bytes magnet"
+                                    val searchUri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, searchUri))
+                                        message = "已打开浏览器搜索候选 BT 资源。请核对文件名、大小和内容后再使用磁力链接。"
+                                    }.onFailure {
+                                        message = "无法打开浏览器，请检查手机是否有可用浏览器。"
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("搜索匹配的磁力资源") }
+                            Text(
+                                "说明：这是按文件名和大小搜索候选资源，不是 MD4 直接转换。搜索结果可能不匹配，需自行核对。",
+                                color = Color(0xFFFFC979),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = magnetInput,
+                            onValueChange = { magnetInput = it; magnetHash = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2,
+                            label = { Text("粘贴找到的 magnet 链接") },
+                            placeholder = { Text("magnet:?xt=urn:btih:...") }
+                        )
+                        Button(
+                            onClick = {
+                                magnetHash = parseMagnetInfoHash(magnetInput)
+                                message = if (magnetHash != null) {
+                                    "已识别 BT Info Hash。它与 ED2K MD4 不同，不能仅凭哈希证明文件相同。"
+                                } else {
+                                    "未识别到有效的 BitTorrent btih 磁力哈希。"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("解析磁力链接") }
+                        magnetHash?.let {
+                            Text("BT Info Hash：$it", color = Color(0xFFABB5C8))
                         }
                     }
                 }
@@ -193,6 +237,32 @@ fun Ed2kPlayerScreen() {
             }
         }
     }
+}
+
+fun parseMagnetInfoHash(input: String): String? {
+    val uri = runCatching { Uri.parse(input.trim()) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("magnet", ignoreCase = true)) return null
+    val exactTopic = uri.getQueryParameters("xt")
+        .firstOrNull { it.startsWith("urn:btih:", ignoreCase = true) }
+        ?: return null
+    val value = exactTopic.substringAfter("urn:btih:", "")
+    if (value.matches(Regex("(?i)[0-9a-f]{40}"))) return value.uppercase()
+    if (!value.matches(Regex("(?i)[a-z2-7]{32}"))) return null
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    var buffer = 0
+    var bits = 0
+    val output = StringBuilder()
+    for (ch in value.uppercase()) {
+        val v = alphabet.indexOf(ch)
+        if (v < 0) return null
+        buffer = (buffer shl 5) or v
+        bits += 5
+        if (bits >= 8) {
+            bits -= 8
+            output.append("%02X".format((buffer shr bits) and 0xFF))
+        }
+    }
+    return output.toString().takeIf { it.length == 40 }
 }
 
 fun formatBytes(bytes: Long): String {
