@@ -4,13 +4,16 @@ A Kotlin + Jetpack Compose Android app.
 
 ## Current build scope
 
-- Parse standard `ed2k://|file|name|size|MD4|/` links.
-- Display the file name, byte size, and MD4 hash.
+- Parse standard `ed2k://|file|name|size|MD4|/` links and display filename, size, and ED2K MD4.
+- Open a browser search for candidate BitTorrent resources using the parsed filename and exact byte size.
+- Accept a pasted `magnet:` link and parse its BitTorrent v1 `btih` info hash (40-character hex or 32-character Base32).
 - Select and play local video files using Android's system document picker and Media3.
 
-## Not implemented yet
+## Important limitations
 
-This initial build does **not** connect to the eD2K/eMule network. Source discovery, peer connections, chunk scheduling, MD4/AICH integrity verification, resumable downloading, and download-while-playing are not implemented. An ED2K link is a file reference, not a direct HTTP media URL.
+An ED2K MD4 hash cannot be mathematically converted into a BitTorrent info hash. The search button finds *candidates* by filename and size; search results are not proof that the content is identical. Verify the source and file contents before relying on a match.
+
+This build does **not** connect to the eD2K/eMule network, automatically crawl torrent indexes, download either protocol, verify cross-network file identity, or play while downloading. A magnet hash parser is not a torrent downloader.
 
 ## Build
 
